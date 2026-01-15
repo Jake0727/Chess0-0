@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Sistema: Rango Monarca PvP</title>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <style>
+        body { 
+            background-color: #01060f; 
+            color: #ffffff; 
+            font-family: 'Arial', sans-serif; 
+            margin: 0; padding: 20px; 
+            overflow: hidden; 
+        }
+
+        /* EFECTO DIGITAL: MEZCLA BLANCO + CELESTE NEÓN */
+        * {
+            text-shadow: 0 0 5px #fff, 0 0 10px #00d9ff, 0 0 15px #0055ff;
+        }
+
+        .game-layout { display: flex; justify-content: center; gap: 30px; flex-wrap: wrap; }
+        #board { width: 450px; border: 1px solid #00d9ff; box-shadow: 0 0 25px rgba(0, 217, 255, 0.4); }
+        
+        .white-1e1d7 { background-color: #0f172a !important; } 
+        .black-3c85d { background-color: #1e293b !important; }
+
+        /* PUNTOS DE ESCANEO */
+        .highlight-hint, .highlight-capture { 
+            width: 14px; height: 14px; border-radius: 50%; position: absolute; 
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            opacity: 0.9; pointer-events: none; z-index: 999;
+        }
+        .highlight-hint { background: #00d9ff; box-shadow: 0 0 12px #00d9ff; }
+        .highlight-capture { background: #ff0055; box-shadow: 0 0 15px #ff0055; border: 1px solid #fff; }
+
+        /* VENTANA DE NOTIFICACIÓN DIGITAL */
+        #system-modal {
+            display: none; position: fixed; z-index: 2000;
+            left: 0; top: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.8);
+        }
+        .leveling-frame {
+            position: relative; margin: 12% auto;
+            width: 550px; background: rgba(5, 12, 24, 0.98);
+            border: 1px solid rgba(0, 217, 255, 0.8); padding: 5px;
+            box-shadow: inset 0 0 20px rgba(0, 217, 255, 0.2);
+        }
+
+        /* Esquineras Neón */
+        .leveling-frame::before {
+            content: ""; position: absolute; top: -3px; left: -3px; width: 30px; height: 30px;
+            border-top: 3px solid #00d9ff; border-left: 3px solid #00d9ff;
+        }
+        .leveling-frame::after {
+            content: ""; position: absolute; bottom: -3px; right: -3px; width: 30px; height: 30px;
+            border-bottom: 3px solid #00d9ff; border-right: 3px solid #00d9ff;
+        }
+
+        /* TÍTULOS GRANDES EN MAYÚSCULAS */
+        .modal-header {
+            display: flex; align-items: center; justify-content: center;
+            padding: 15px; border-bottom: 1px solid rgba(0, 217, 255, 0.5);
+            font-size: 26px; font-weight: bold; color: #ffffff;
+            letter-spacing: 6px; text-shadow: 0 0 20px #00d9ff;
+        }
+        
+        .info-icon {
+            border: 2px solid #ffffff; border-radius: 50%; width: 30px; height: 30px;
+            display: flex; align-items: center; justify-content: center;
+            margin-right: 15px; font-size: 22px; font-weight: bold;
+        }
+
+        /* TEXTO DEL CUERPO (Más chico y con gramática) */
+        .modal-body { 
+            padding: 40px 25px; font-size: 17px; color: #ffffff; text-align: center;
+            line-height: 1.6; letter-spacing: 0.5px;
+        }
+
+        .modal-footer { 
+            display: flex; align-items: center; justify-content: center;
+            padding: 15px; border-top: 1px solid rgba(0, 217, 255, 0.5);
+            gap: 15px;
+        }
+
+        /* BOTONES (Más chicos) */
+        .btn-modal {
+            background: rgba(0, 217, 255, 0.05); border: 1px solid #00d9ff;
+            color: #ffffff; padding: 8px 45px; font-size: 18px;
+            cursor: pointer; font-family: 'Arial', sans-serif; transition: 0.3s;
+        }
+        .btn-modal:hover { background: rgba(0, 217, 255, 0.2); box-shadow: 0 0 15px #00d9ff; }
+        
+        .divider { color: #00d9ff; font-size: 24px; opacity: 0.6; }
+
+        .online-panel { width: 300px; background: rgba(5, 15, 30, 0.95); border: 1px solid #00d9ff; padding: 20px; border-radius: 2px; }
+        .clock { 
+            padding: 10px; border: 1px solid #1a3a5a; 
+            font-size: 28px; text-align: center; background: #000; 
+            margin-bottom: 10px; color: #ffffff;
+        }
+    </style>
+</head>
+<body onclick="removeHighlights()">
+
+    <h1 style="text-align:center; font-size: 24px; letter-spacing: 5px;"> [ SISTEMA DE COMBATE ACTIVADO ] </h1>
+
+    <div class="game-layout">
+        <div id="board" onclick="event.stopPropagation()"></div>
+        <div class="online-panel" onclick="event.stopPropagation()">
+            <div id="clock-black" class="clock">10:00</div>
+            <div id="clock-white" class="clock">10:00</div>
+            
+            <button style="background:#00d9ff; color:#000; border:none; padding:12px; width:100%; font-weight:bold; cursor:pointer; font-size: 14px; text-transform: uppercase;" onclick="location.reload()">Nueva partida</button>
+            <button id="btn-rematch" style="display:none; background:#ff0055; color:#fff; border:none; padding:12px; width:100%; font-weight:bold; margin-top:10px; cursor:pointer; font-size: 14px; text-transform: uppercase;" onclick="askRematch()">Solicitar revancha</button>
+        </div>
+    </div>
+
+    <div id="system-modal">
+        <div class="leveling-frame">
+            <div class="modal-header">
+                <div class="info-icon">!</div>
+                NOTIFICACIÓN
+            </div>
+            <div id="modal-text" class="modal-body">
+                ¿Deseas aceptar la solicitud de revancha?
+            </div>
+            <div id="modal-footer" class="modal-footer">
+                <button class="btn-modal" onclick="confirmRematch()">SÍ</button>
+                <span class="divider">|</span>
+                <button class="btn-modal" onclick="closeModal()">NO</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+    <script>
+        var board = null;
+        var game = new Chess();
+        var timerInterval = null;
+        var timeLeftWhite = 600, timeLeftBlack = 600;
+        var sourceSquare = null;
+
+        function removeHighlights() { $('.highlight-hint, .highlight-capture').remove(); sourceSquare = null; }
+
+        function showMoves(sq) {
+            removeHighlights();
+            sourceSquare = sq;
+            var moves = game.moves({ square: sq, verbose: true });
+            moves.forEach(m => {
+                var $square = $('#board .square-' + m.to);
+                var type = game.get(m.to) ? 'highlight-capture' : 'highlight-hint';
+                $square.append('<div class="' + type + '"></div>');
+            });
+        }
+
+        function onSquareClick(square) {
+            if (game.game_over()) return;
+            var piece = game.get(square);
+            if (sourceSquare) {
+                var move = game.move({ from: sourceSquare, to: square, promotion: 'q' });
+                if (move) {
+                    board.position(game.fen());
+                    removeHighlights();
+                    if (!timerInterval) timerInterval = setInterval(updateClocks, 1000);
+                    if (game.in_checkmate()) endGame("Mate");
+                    return;
+                }
+            }
+            if (piece && piece.color === game.turn()) showMoves(square);
+            else removeHighlights();
+        }
+
+        function updateClocks() {
+            if (game.turn() === 'w') timeLeftWhite--; else timeLeftBlack--;
+            $('#clock-white').text(formatTime(timeLeftWhite));
+            $('#clock-black').text(formatTime(timeLeftBlack));
+            if (timeLeftWhite <= 0 || timeLeftBlack <= 0) endGame("Tiempo agotado");
+        }
+
+        function formatTime(s) {
+            var m = Math.floor(s/60), sec = s%60;
+            return m + ":" + (sec < 10 ? "0"+sec : sec);
+        }
+
+        function endGame(reason) {
+            clearInterval(timerInterval);
+            var winner = game.turn() === 'w' ? "Negras" : "Blancas";
+            $('#modal-text').html("El duelo ha finalizado.<br>Ganador: " + winner + "<br>Motivo: " + reason);
+            $('#modal-footer').html('<button class="btn-modal" onclick="closeModal()">Entendido</button>');
+            $('#system-modal').fadeIn(300);
+            $('#btn-rematch').show();
+        }
+
+        function askRematch() {
+            $('#modal-text').text("¿Deseas aceptar la solicitud de revancha?");
+            $('#modal-footer').html('<button class="btn-modal" onclick="confirmRematch()">SÍ</button><span class="divider">|</span><button class="btn-modal" onclick="closeModal()">NO</button>');
+            $('#system-modal').fadeIn(300);
+        }
+
+        function confirmRematch() { location.reload(); }
+        function closeModal() { $('#system-modal').fadeOut(300); }
+
+        board = Chessboard('board', {
+            draggable: true,
+            position: 'start',
+            pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+            onDragStart: (s, p) => {
+                if (game.game_over() || (game.turn()==='w' && p.search(/^b/)!==-1) || (game.turn()==='b' && p.search(/^w/)!==-1)) return false;
+                showMoves(s);
+            },
+            onDrop: (s, t) => {
+                var m = game.move({ from: s, to: t, promotion: 'q' });
+                if (m === null) { setTimeout(() => showMoves(s), 50); return 'snapback'; }
+                removeHighlights();
+                if (!timerInterval) timerInterval = setInterval(updateClocks, 1000);
+                if (game.in_checkmate()) endGame("Mate");
+            },
+            onSnapEnd: () => board.position(game.fen())
+        });
+
+        $('#board').on('click', '.square-55d63', function() {
+            onSquareClick($(this).data('square'));
+        });
+    </script>
+</body>
+</html>
